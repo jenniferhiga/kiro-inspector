@@ -369,6 +369,10 @@ Yes — the prompt is generated in the `copyToClipboard` function. Fork the repo
 
 ## Changelog
 
+### 1.2.2
+- **Copy works without a change description.** The copy button is no longer gated on filling in "What to change" — if you leave it blank, the clipboard gets a context-only prompt (file, element, classes, DOM path, and in Full mode the rendered HTML). Use it when you want to paste the element into Kiro chat and describe the change there in natural conversation. The button label swaps to "Copy element context" when the description is empty so you know what you're getting.
+- Includes all 1.2.1 fixes (see below). 1.2.1 was tagged but never published to npm; 1.2.2 is the first release carrying those fixes.
+
 ### 1.2.1
 - **Fix "Open in editor"** — the editor protocol URL now uses an absolute path, so Kiro/VS Code/Cursor/WebStorm can actually find the file. Previously the relative `data-source` path was handed to the protocol handler, which treats it as an absolute path from the filesystem root and fails with "The path '/src/...' does not exist on this computer." The Babel plugin now injects a second `data-source-abs` attribute with the absolute path for the URL; the copied prompt keeps using the short relative path.
 - **Declare `@babel/types` as a dependency** — previously the Babel plugin `require`'d it at build time but the package never declared it. On consumer projects without a transitive copy (common after `@vitejs/plugin-react` v6, which dropped its bundled Babel), the plugin silently loaded nothing and the whole inspector stopped working.

@@ -230,6 +230,12 @@ const styles = {
     color: '#374151',
     marginBottom: 8,
   },
+  inputLabelAside: {
+    fontSize: 11,
+    fontWeight: 400,
+    color: '#9ca3af',
+    marginLeft: 4,
+  },
   textarea: {
     width: '100%',
     padding: '10px 12px',
@@ -490,7 +496,7 @@ export default function KiroInspector({ editor = 'kiro', promptMode: initialProm
 
   const buildPrompt = (el: ElementInfo, desc: string, mode: PromptMode): string => {
     const change = desc.trim()
-    if (!change) return ''
+    const hasChange = change.length > 0
 
     const loc = el.sourceFile
       ? `${el.sourceFile}${el.sourceLine ? ':' + el.sourceLine : ''}`
@@ -502,6 +508,18 @@ export default function KiroInspector({ editor = 'kiro', promptMode: initialProm
       : ''
     const domPath = [...el.parentPath, tag].join(' > ')
 
+    // Constraints and Change are only relevant when the user described a change.
+    // Without a description, the prompt is pure context — the user paired it with
+    // a conversational change in Kiro.
+    const changeBlock = hasChange
+      ? [
+          ``,
+          `Change: ${change}`,
+          ``,
+          `Constraints: preserve existing props, handlers, and surrounding structure. Modify only what the change requires.`,
+        ]
+      : []
+
     // No source — fall back to a search-based directive so Kiro can still act.
     if (!loc) {
       const idParts: string[] = [`\`<${tag}>\``]
@@ -512,26 +530,32 @@ export default function KiroInspector({ editor = 'kiro', promptMode: initialProm
         : classes
           ? `class="${classes.split(' ')[0]}"`
           : `<${tag}>`
+      const lead = hasChange
+        ? `Find and edit the ${idParts.join(' ')} in the source.`
+        : `Element I'm pointing at: ${idParts.join(' ')}.`
       const lines = [
-        `Find and edit the ${idParts.join(' ')} in the source.`,
+        lead,
         text && classes ? `Classes: \`${classes}\`` : null,
         `Context: ${domPath}`,
         `Search hint: grep for ${searchTerm} in src/.`,
-        ``,
-        `Change: ${change}`,
-        ``,
-        `Constraints: preserve existing props, handlers, and surrounding structure. Modify only what the change requires.`,
+        ...changeBlock,
       ]
       return lines.filter(l => l !== null).join('\n')
     }
 
     if (mode === 'minimal') {
       const identity = text ? ` ("${text}")` : classes ? ` (\`.${classes.split(' ')[0]}\`)` : ''
+      if (!hasChange) {
+        return `\`${loc}\` — the \`<${tag}>\` element${identity}.`
+      }
       return `Edit \`${loc}\` — the \`<${tag}>\` element${identity}.\n\nChange: ${change}`
     }
 
+    const lead = hasChange
+      ? `Edit the UI element at \`${loc}\`.`
+      : `UI element at \`${loc}\`.`
     const header = [
-      `Edit the UI element at \`${loc}\`.`,
+      lead,
       ``,
       `Target: \`<${tag}>\`${text ? ` with text "${text}"` : ''}`,
       classes ? `Classes: \`${classes}\`` : null,
@@ -547,21 +571,12 @@ export default function KiroInspector({ editor = 'kiro', promptMode: initialProm
         '```html',
         html,
         '```',
-        ``,
-        `Change: ${change}`,
-        ``,
-        `Constraints: preserve existing props, handlers, and surrounding structure. Modify only what the change requires.`,
+        ...changeBlock,
       ].join('\n')
     }
 
     // compact (default)
-    return [
-      ...header,
-      ``,
-      `Change: ${change}`,
-      ``,
-      `Constraints: preserve existing props, handlers, and surrounding structure. Modify only what the change requires.`,
-    ].join('\n')
+    return [...header, ...changeBlock].join('\n')
   }
 
   const copyToClipboard = () => {
@@ -711,30 +726,23 @@ export default function KiroInspector({ editor = 'kiro', promptMode: initialProm
                 ))}
               </div>
             </div>
-            <div style={styles.inputLabel}>What to change</div>
+            <div style={styles.inputLabel}>What to change <span style={styles.inputLabelAside}>(optional)</span></div>
             <textarea
               value={changeDescription}
               onChange={e => setChangeDescription(e.target.value)}
-              placeholder="Describe your change, e.g. Make the background lighter..."
+              placeholder="Describe your change, or leave blank to copy just the element context..."
               style={styles.textarea}
               rows={3}
             />
-            {!changeDescription.trim() && (
-              <div style={styles.hint}>Add a description to enable copy.</div>
-            )}
           </div>
 
           <div style={styles.actions}>
             <button
-              style={{
-                ...styles.btnPrimary,
-                ...(!changeDescription.trim() ? styles.btnDisabled : {}),
-              }}
+              style={styles.btnPrimary}
               onClick={copyToClipboard}
-              disabled={!changeDescription.trim()}
             >
               {copied ? <IconCheck /> : <IconCopy />}
-              {copied ? 'Copied!' : 'Copy prompt for Kiro'}
+              {copied ? 'Copied!' : changeDescription.trim() ? 'Copy prompt for Kiro' : 'Copy element context'}
             </button>
             <button style={styles.btnSecondary} onClick={openInEditor}>
               Open in {editorLabel}
