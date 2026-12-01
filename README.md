@@ -92,6 +92,68 @@ The copy-prompt button has three detail levels. The default is `compact`, which 
 
 You can also switch modes per-request from the panel using the Min / Std / Full toggle.
 
+---
+
+## What the copied prompt looks like
+
+For a feel of the three modes, here's what you get for the `+ Record` button in the demo app (at `demo/App.tsx:83`) with the change "Make this button green instead of orange."
+
+<details>
+<summary><strong>Min</strong> — one-line directive, ~100 chars</summary>
+
+```
+Edit `demo/App.tsx:83` — the `<button>` element ("+ Record").
+
+Change: Make this button green instead of orange.
+```
+
+</details>
+
+<details open>
+<summary><strong>Std (default)</strong> — adds classes, text, DOM path, constraints, ~300 chars</summary>
+
+```
+Edit the UI element at `demo/App.tsx:83`.
+
+Target: `<button>` with text "+ Record"
+Context: div > header > div > button
+
+Change: Make this button green instead of orange.
+
+Constraints: preserve existing props, handlers, and surrounding structure. Modify only what the change requires.
+```
+
+</details>
+
+<details>
+<summary><strong>Full</strong> — adds the rendered HTML snippet, ~660 chars</summary>
+
+````
+Edit the UI element at `demo/App.tsx:83`.
+
+Target: `<button>` with text "+ Record"
+Context: div > header > div > button
+
+Current rendered HTML:
+```html
+<button style="background: rgb(252, 76, 2); border-width: medium; border-style: none; color: rgb(255, 255, 255); padding: 8px 16px; border-radius: 4px; cursor: pointer; font-weight: 600; font-size: 14px;">+ Record</button>
+```
+
+Change: Make this button green instead of orange.
+
+Constraints: preserve existing props, handlers, and surrounding structure. Modify only what the change requires.
+````
+
+</details>
+
+**When to use each:**
+
+- **Min** — fastest and cheapest; good when the change is obvious from the element name (color, label, spacing) and Kiro doesn't need to understand the surrounding context.
+- **Std** — the default sweet spot. Kiro gets enough identifying signal (tag, text, classes, position in the tree) to find the exact JSX without needing the rendered HTML.
+- **Full** — reach for this when the change depends on children or dynamic markup (e.g. "make the active tab stand out" or "rearrange the items inside this card"), since the HTML snippet shows exactly what Kiro is working with.
+
+---
+
 ## Peer Dependencies
 
 - `react` (>=18)
