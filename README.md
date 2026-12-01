@@ -80,6 +80,18 @@ function App() {
 <KiroInspector editor="webstorm" />
 ```
 
+### 4. Choose a prompt detail level (optional)
+
+The copy-prompt button has three detail levels. The default is `compact`, which strips the rendered HTML blob in favor of just the identifying signals (file, tag, text, classes, DOM path). For most changes, this is enough for Kiro to find and edit the element, at a fraction of the tokens.
+
+```tsx
+<KiroInspector promptMode="minimal" />   // file:line + tag + change
+<KiroInspector promptMode="compact" />   // + classes, text, DOM path (default)
+<KiroInspector promptMode="verbose" />   // + rendered HTML snippet
+```
+
+You can also switch modes per-request from the panel using the Min / Std / Full toggle.
+
 ## Peer Dependencies
 
 - `react` (>=18)
@@ -292,6 +304,16 @@ Yes — the prompt is generated in the `copyToClipboard` function. Fork the repo
 ---
 
 ## Changelog
+
+### 1.2.0
+- **Rewritten prompt template** for better results from Kiro — directive-first ("Edit `src/pages/home.tsx:42`...") instead of a passive report, with an explicit constraint line so Kiro preserves surrounding code.
+- **Prompt detail modes** — new `promptMode` prop with three levels:
+  - `minimal`: file:line + element tag + change (~95 chars)
+  - `compact` (default): adds classes, visible text, DOM path; drops the rendered HTML blob (~65% smaller than before)
+  - `verbose`: full rendered HTML snippet, for cases where children or computed markup matter
+- **In-panel Min / Std / Full toggle** to switch detail per request.
+- **Smarter no-source fallback** — when `data-source` is missing (library elements, SVGs, etc.), the prompt now includes a grep hint and identifying signals instead of `unknown`.
+- **Copy disabled when description is empty** — no more accidental `<!-- Describe what you want changed -->` placeholders in your clipboard.
 
 ### 1.1.2
 - Draggable bubble — drag the inspector button anywhere on screen

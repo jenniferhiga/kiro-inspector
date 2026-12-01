@@ -29,9 +29,20 @@ interface ElementInfo {
 
 export type EditorType = 'kiro' | 'vscode' | 'cursor' | 'webstorm'
 
+/**
+ * How much context to include when copying a prompt.
+ *
+ * - `minimal`: file:line + element tag + change. ~1 line of context.
+ * - `compact` (default): adds classes, visible text, and DOM path. Omits rendered HTML.
+ * - `verbose`: compact + rendered HTML snippet. Use when the change depends on children or computed markup.
+ */
+export type PromptMode = 'minimal' | 'compact' | 'verbose'
+
 export interface KiroInspectorProps {
   /** Which editor to open files in. Defaults to 'kiro'. */
   editor?: EditorType
+  /** How much context to include in the copied prompt. Defaults to 'compact'. */
+  promptMode?: PromptMode
 }
 
 // Inline SVG icons to avoid lucide-react dependency
@@ -267,9 +278,54 @@ const styles = {
     justifyContent: 'center',
     gap: 8,
   },
+  btnDisabled: {
+    opacity: 0.55,
+    cursor: 'not-allowed' as const,
+  },
+  modeRow: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: 8,
+  },
+  modeLabel: {
+    fontSize: 11,
+    color: '#9ca3af',
+    fontWeight: 500,
+  },
+  modeToggle: {
+    display: 'flex',
+    gap: 2,
+    padding: 2,
+    background: '#f3f4f6',
+    borderRadius: 6,
+  },
+  modeBtn: {
+    padding: '3px 10px',
+    background: 'transparent',
+    border: 'none',
+    borderRadius: 4,
+    fontSize: 11,
+    color: '#6b7280',
+    cursor: 'pointer',
+    fontFamily: 'system-ui, -apple-system, sans-serif',
+  },
+  modeBtnActive: {
+    background: '#fff',
+    color: '#111827',
+    boxShadow: '0 1px 2px rgba(0,0,0,0.08)',
+    fontWeight: 600,
+  },
+  hint: {
+    fontSize: 11,
+    color: '#9ca3af',
+    marginTop: 6,
+    fontStyle: 'italic' as const,
+  },
 }
 
-export default function KiroInspector({ editor = 'kiro' }: KiroInspectorProps) {
+export default function KiroInspector({ editor = 'kiro', promptMode: initialPromptMode = 'compact' }: KiroInspectorProps) {
   if (import.meta.env.PROD) return null
 
   const [portalContainer, setPortalContainer] = useState<HTMLElement | null>(null)
@@ -283,6 +339,7 @@ export default function KiroInspector({ editor = 'kiro' }: KiroInspectorProps) {
   const [panelPos, setPanelPos] = useState<{ x: number; y: number } | null>(null)
   const [fabPos, setFabPos] = useState<{ x: number; y: number } | null>(null)
   const [fabHover, setFabHover] = useState(false)
+  const [promptMode, setPromptMode] = useState<PromptMode>(initialPromptMode)
   const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null)
   const fabDragRef = useRef<{ startX: number; startY: number; origX: number; origY: number; didDrag: boolean } | null>(null)
 
@@ -415,12 +472,86 @@ export default function KiroInspector({ editor = 'kiro' }: KiroInspectorProps) {
     window.open(editorUrls[editor], '_self')
   }
 
+  const buildPrompt = (el: ElementInfo, desc: string, mode: PromptMode): string => {
+    const change = desc.trim()
+    if (!change) return ''
+
+    const loc = el.sourceFile
+      ? `${el.sourceFile}${el.sourceLine ? ':' + el.sourceLine : ''}`
+      : null
+    const tag = el.tagName
+    const text = el.textContent?.slice(0, 60).trim() || ''
+    const classes = el.className
+      ? String(el.className).split(/\s+/).filter(Boolean).slice(0, 6).join(' ')
+      : ''
+    const domPath = [...el.parentPath, tag].join(' > ')
+
+    // No source — fall back to a search-based directive so Kiro can still act.
+    if (!loc) {
+      const idParts: string[] = [`\`<${tag}>\``]
+      if (text) idParts.push(`with text "${text}"`)
+      else if (classes) idParts.push(`with classes \`${classes}\``)
+      const searchTerm = text
+        ? `"${text}"`
+        : classes
+          ? `class="${classes.split(' ')[0]}"`
+          : `<${tag}>`
+      const lines = [
+        `Find and edit the ${idParts.join(' ')} in the source.`,
+        text && classes ? `Classes: \`${classes}\`` : null,
+        `Context: ${domPath}`,
+        `Search hint: grep for ${searchTerm} in src/.`,
+        ``,
+        `Change: ${change}`,
+        ``,
+        `Constraints: preserve existing props, handlers, and surrounding structure. Modify only what the change requires.`,
+      ]
+      return lines.filter(l => l !== null).join('\n')
+    }
+
+    if (mode === 'minimal') {
+      const identity = text ? ` ("${text}")` : classes ? ` (\`.${classes.split(' ')[0]}\`)` : ''
+      return `Edit \`${loc}\` — the \`<${tag}>\` element${identity}.\n\nChange: ${change}`
+    }
+
+    const header = [
+      `Edit the UI element at \`${loc}\`.`,
+      ``,
+      `Target: \`<${tag}>\`${text ? ` with text "${text}"` : ''}`,
+      classes ? `Classes: \`${classes}\`` : null,
+      `Context: ${domPath}`,
+    ].filter(l => l !== null)
+
+    if (mode === 'verbose') {
+      const html = el.outerHTML.replace(/\s*data-source="[^"]*"/g, '').slice(0, 400)
+      return [
+        ...header,
+        ``,
+        `Current rendered HTML:`,
+        '```html',
+        html,
+        '```',
+        ``,
+        `Change: ${change}`,
+        ``,
+        `Constraints: preserve existing props, handlers, and surrounding structure. Modify only what the change requires.`,
+      ].join('\n')
+    }
+
+    // compact (default)
+    return [
+      ...header,
+      ``,
+      `Change: ${change}`,
+      ``,
+      `Constraints: preserve existing props, handlers, and surrounding structure. Modify only what the change requires.`,
+    ].join('\n')
+  }
+
   const copyToClipboard = () => {
     if (!selectedElement) return
-    const loc = selectedElement.sourceFile ? `${selectedElement.sourceFile}${selectedElement.sourceLine ? ':' + selectedElement.sourceLine : ''}` : null
-    const html = selectedElement.outerHTML.replace(/\s*data-source="[^"]*"/g, '').slice(0, 400)
-    const hint = selectedElement.textContent?.slice(0, 60).trim()
-    const prompt = `## UI Change Request\n\n**File:** \`${loc || 'unknown'}\`\n**Element:** \`<${selectedElement.tagName}>\`${hint ? ` containing "${hint}"` : ''}\n**DOM path:** ${selectedElement.parentPath.join(' > ')} > ${selectedElement.tagName}\n${selectedElement.className ? `**Classes:** \`${selectedElement.className.split(' ').slice(0, 5).join(' ')}\`\n` : ''}\n### Current rendered HTML\n\`\`\`html\n${html}\n\`\`\`\n\n### What to change\n${changeDescription.trim() || '<!-- Describe what you want changed -->'}\n`
+    const prompt = buildPrompt(selectedElement, changeDescription, promptMode)
+    if (!prompt) return
     navigator.clipboard.writeText(prompt)
     setCopied(true); setTimeout(() => setCopied(false), 2000)
   }
@@ -538,6 +669,32 @@ export default function KiroInspector({ editor = 'kiro' }: KiroInspectorProps) {
           )}
 
           <div style={styles.inputSection}>
+            <div style={styles.modeRow}>
+              <span style={styles.modeLabel}>Prompt detail</span>
+              <div style={styles.modeToggle} role="radiogroup" aria-label="Prompt detail">
+                {(['minimal', 'compact', 'verbose'] as const).map(m => (
+                  <button
+                    key={m}
+                    role="radio"
+                    aria-checked={promptMode === m}
+                    onClick={() => setPromptMode(m)}
+                    style={{
+                      ...styles.modeBtn,
+                      ...(promptMode === m ? styles.modeBtnActive : {}),
+                    }}
+                    title={
+                      m === 'minimal'
+                        ? 'File, element, and change only'
+                        : m === 'compact'
+                          ? 'Adds classes, text, DOM path (recommended)'
+                          : 'Adds rendered HTML snippet'
+                    }
+                  >
+                    {m === 'minimal' ? 'Min' : m === 'compact' ? 'Std' : 'Full'}
+                  </button>
+                ))}
+              </div>
+            </div>
             <div style={styles.inputLabel}>What to change</div>
             <textarea
               value={changeDescription}
@@ -546,10 +703,20 @@ export default function KiroInspector({ editor = 'kiro' }: KiroInspectorProps) {
               style={styles.textarea}
               rows={3}
             />
+            {!changeDescription.trim() && (
+              <div style={styles.hint}>Add a description to enable copy.</div>
+            )}
           </div>
 
           <div style={styles.actions}>
-            <button style={styles.btnPrimary} onClick={copyToClipboard}>
+            <button
+              style={{
+                ...styles.btnPrimary,
+                ...(!changeDescription.trim() ? styles.btnDisabled : {}),
+              }}
+              onClick={copyToClipboard}
+              disabled={!changeDescription.trim()}
+            >
               {copied ? <IconCheck /> : <IconCopy />}
               {copied ? 'Copied!' : 'Copy prompt for Kiro'}
             </button>
