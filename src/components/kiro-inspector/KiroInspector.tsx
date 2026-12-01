@@ -25,6 +25,7 @@ interface ElementInfo {
   parentPath: string[]
   sourceFile?: string
   sourceLine?: number
+  sourceFileAbs?: string
 }
 
 export type EditorType = 'kiro' | 'vscode' | 'cursor' | 'webstorm'
@@ -395,13 +396,24 @@ export default function KiroInspector({ editor = 'kiro', promptMode: initialProm
     document.addEventListener('mouseup', onUp)
   }, [])
 
-  const findSourceInfo = (el: Element): { file?: string; line?: number } => {
+  const findSourceInfo = (el: Element): { file?: string; line?: number; fileAbs?: string } => {
     let current: Element | null = el
     while (current) {
       const attr = current.getAttribute('data-source')
       if (attr) {
         const i = attr.lastIndexOf(':')
-        if (i > 0) return { file: attr.slice(0, i), line: parseInt(attr.slice(i + 1)) || undefined }
+        if (i > 0) {
+          const file = attr.slice(0, i)
+          const line = parseInt(attr.slice(i + 1)) || undefined
+          // Absolute path is on the same element (both injected together by the Babel plugin)
+          const absAttr = current.getAttribute('data-source-abs')
+          let fileAbs: string | undefined
+          if (absAttr) {
+            const j = absAttr.lastIndexOf(':')
+            if (j > 0) fileAbs = absAttr.slice(0, j)
+          }
+          return { file, line, fileAbs }
+        }
       }
       current = current.parentElement
     }
@@ -419,7 +431,7 @@ export default function KiroInspector({ editor = 'kiro', promptMode: initialProm
       cur = cur.parentElement; depth++
     }
     const src = findSourceInfo(el)
-    return { tagName: el.tagName.toLowerCase(), className, id: el.id, textContent: el.textContent?.slice(0, 100) || '', rect: el.getBoundingClientRect(), outerHTML: el.outerHTML.slice(0, 500), parentPath: path, sourceFile: src.file, sourceLine: src.line }
+    return { tagName: el.tagName.toLowerCase(), className, id: el.id, textContent: el.textContent?.slice(0, 100) || '', rect: el.getBoundingClientRect(), outerHTML: el.outerHTML.slice(0, 500), parentPath: path, sourceFile: src.file, sourceLine: src.line, sourceFileAbs: src.fileAbs }
   }
 
   const handleMouseMove = useCallback((e: MouseEvent) => {
@@ -462,7 +474,11 @@ export default function KiroInspector({ editor = 'kiro', promptMode: initialProm
   const openInEditor = () => {
     if (!selectedElement?.sourceFile) return
     const line = selectedElement.sourceLine || 1
-    const file = selectedElement.sourceFile
+    // Editor protocol handlers resolve paths from the filesystem root, so we
+    // need the absolute path. Falls back to the relative path for compatibility
+    // with pages built against kiro-inspector < 1.2.1 (which only injected the
+    // relative data-source attribute).
+    const file = selectedElement.sourceFileAbs || selectedElement.sourceFile
     const editorUrls: Record<EditorType, string> = {
       kiro: `kiro://file/${file}:${line}:1`,
       vscode: `vscode://file/${file}:${line}:1`,

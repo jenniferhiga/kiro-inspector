@@ -1,7 +1,14 @@
 /**
- * Babel plugin that injects data-source="relative/path.tsx:line" on every
- * JSX element during development. This lets the Kiro selector open the
- * exact file and line in the editor.
+ * Babel plugin that injects two attributes on every JSX element during
+ * development:
+ *
+ *   data-source="src/pages/home.tsx:42"             (relative, for prompts)
+ *   data-source-abs="/Users/.../src/pages/home.tsx:42"  (absolute, for editor URLs)
+ *
+ * Why two? The relative path is portable and short, which is what you want
+ * in the copied prompt. The absolute path is what OS-level editor protocol
+ * handlers (kiro://, vscode://, cursor://) need to find the file — they
+ * resolve the path from the filesystem root, not from your project.
  *
  * Works with any project structure (src/, app/, pages/, etc.)
  */
@@ -18,24 +25,32 @@ module.exports = function addSourceAttributes() {
         const line = nodePath.node.loc?.start?.line
         if (!line) return
 
-        // Make path relative to project root (cwd)
+        // Relative path for the copied prompt
         const cwd = state.cwd || process.cwd()
-        let relPath = path.relative(cwd, filename)
-        // Normalize to forward slashes for consistency
-        relPath = relPath.replace(/\\/g, '/')
+        const relPath = path.relative(cwd, filename).replace(/\\/g, '/')
+        // Absolute path for editor protocol handlers
+        const absPath = filename.replace(/\\/g, '/')
 
-        // Skip if already tagged
-        const alreadyHas = nodePath.node.attributes.some(
-          a => t.isJSXAttribute(a) && t.isJSXIdentifier(a.name, { name: 'data-source' })
-        )
-        if (alreadyHas) return
+        const attrs = nodePath.node.attributes
+        const hasAttr = (name) =>
+          attrs.some(a => t.isJSXAttribute(a) && t.isJSXIdentifier(a.name, { name }))
 
-        nodePath.node.attributes.push(
-          t.jsxAttribute(
-            t.jsxIdentifier('data-source'),
-            t.stringLiteral(relPath + ':' + line)
+        if (!hasAttr('data-source')) {
+          attrs.push(
+            t.jsxAttribute(
+              t.jsxIdentifier('data-source'),
+              t.stringLiteral(relPath + ':' + line)
+            )
           )
-        )
+        }
+        if (!hasAttr('data-source-abs')) {
+          attrs.push(
+            t.jsxAttribute(
+              t.jsxIdentifier('data-source-abs'),
+              t.stringLiteral(absPath + ':' + line)
+            )
+          )
+        }
       },
     },
   }

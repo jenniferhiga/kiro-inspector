@@ -38,6 +38,8 @@ No code changes required — the update is fully backwards compatible.
 
 ## Setup
 
+> **Note:** Kiro Inspector's source tracking runs as a Babel plugin, so your Vite setup needs to be on `@vitejs/plugin-react` **v4 or v5**. `@vitejs/plugin-react@6` switched its JSX transform to OXC and silently ignores `babel.plugins`, which leaves `data-source` attributes uninjected and breaks "Open in Kiro". A rewrite to work with v6 is tracked for a future release. If you're on v6, pin: `npm install @vitejs/plugin-react@^5`.
+
 ### 1. Add the Babel plugin to your Vite config
 
 ```ts
@@ -366,6 +368,11 @@ Yes — the prompt is generated in the `copyToClipboard` function. Fork the repo
 ---
 
 ## Changelog
+
+### 1.2.1
+- **Fix "Open in editor"** — the editor protocol URL now uses an absolute path, so Kiro/VS Code/Cursor/WebStorm can actually find the file. Previously the relative `data-source` path was handed to the protocol handler, which treats it as an absolute path from the filesystem root and fails with "The path '/src/...' does not exist on this computer." The Babel plugin now injects a second `data-source-abs` attribute with the absolute path for the URL; the copied prompt keeps using the short relative path.
+- **Declare `@babel/types` as a dependency** — previously the Babel plugin `require`'d it at build time but the package never declared it. On consumer projects without a transitive copy (common after `@vitejs/plugin-react` v6, which dropped its bundled Babel), the plugin silently loaded nothing and the whole inspector stopped working.
+- **Document `@vitejs/plugin-react` version constraint.** Kiro Inspector requires v4 or v5. v6 removed Babel, which silently disables the plugin. OXC-based support is planned.
 
 ### 1.2.0
 - **Rewritten prompt template** for better results from Kiro — directive-first ("Edit `src/pages/home.tsx:42`...") instead of a passive report, with an explicit constraint line so Kiro preserves surrounding code.
